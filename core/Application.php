@@ -202,6 +202,20 @@ class Application
 
     public function run()
     {
+        $this->get('auth')->restrictSuspendedCustomer();
+        // Never let a suspended-customer flag lock an admin out of the panel.
+        if ($this->get('session')->get('billing_only_account_id') && !$this->get('auth')->isAdmin()) {
+            $path = $this->get('request')->path();
+            $billingRoute = preg_match('#^/billing/suspended(?:/(?:login|logout|(?:pay|cashapp)/[0-9]+|return|cancel))?$#D', $path);
+            $adminLogin = in_array($path, ['/admin/login', '/admin/login/post'], true);
+            if (!$adminLogin && ($path === '/admin' || str_starts_with($path, '/admin/'))) {
+                $this->get('response')->redirect('/admin/login');
+            }
+            if (!$billingRoute && !$adminLogin && $path !== '/user/logout') {
+                $this->get('response')->redirect('/billing/suspended');
+            }
+        }
+
         // Client Security Center middleware (application-level, no Linux firewall changes)
         try {
             if (class_exists('Core\SecurityMiddleware')) {

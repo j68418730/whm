@@ -140,15 +140,6 @@ function adminMenuFilter(q){
 </style>
 </head>
 <body>
-<?php
-$__updFile = BASE_PATH . '/storage/update_available.json';
-if (is_file($__updFile)) {
-  $__upd = json_decode(@file_get_contents($__updFile), true);
-  if (!empty($__upd['behind']) && $__upd['behind'] > 0) {
-    echo '<div style="background:linear-gradient(90deg,#f59e0b,#facc15);color:#000;text-align:center;padding:8px 16px;font-size:13px;font-weight:600;position:sticky;top:0;z-index:9999">🔔 Update available — ' . (int)$__upd['behind'] . ' commit(s) behind — <a href="/admin/settings/update" style="color:#000;text-decoration:underline;font-weight:700">Update now</a> <span style="margin-left:12px;cursor:pointer" onclick="this.parentElement.style.display=\'none\'">✕</span></div>';
-  }
-}
-?>
 <div class="admin-shell d-flex">
   <!-- Sidebar -->
   <div class="sidebar" id="sidebar">
@@ -209,7 +200,6 @@ else { fetch('/admin/support-status').then(function(r){return r.json()}).then(fu
     <div class="content">
 <?php if (isset($_SESSION['success_message'])): ?><div class="alert alert-success"><i class="bi bi-check-circle me-1"></i> <?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div><?php endif; ?>
 <?php if (isset($_SESSION['error_message'])): ?><div class="alert alert-danger"><i class="bi bi-exclamation-circle me-1"></i> <?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div><?php endif; ?>
-<div id="chatAlert" class="alert alert-info" style="display:none;cursor:pointer" onclick="window.location.href='/admin/livechat'"><i class="bi bi-chat-dots me-1"></i> <strong>New Chat Messages</strong> &mdash; <span id="chatAlertCount">0</span> waiting. <u>Click to view &rarr;</u></div>
 <?php echo $content ?? ''; ?>
     </div>
   </div>
@@ -260,166 +250,11 @@ document.querySelectorAll('.nav-section').forEach(function(section) {
 // Enhanced menu search
 function filterMenu(q){q=q.toLowerCase().trim();document.querySelectorAll('.sidebar .nav-link').forEach(function(a){var m=!q||a.textContent.toLowerCase().indexOf(q)>-1;a.style.display=m?'':'';});var ct=document.getElementById('collapseToggle');if(ct)ct.style.display='none';}
 
-// Chat waiting count polling
-(function() {
-    var alertDiv = document.getElementById('chatAlert');
-    if (!alertDiv) return;
-    var countSpan = document.getElementById('chatAlertCount');
-    function pollChat() {
-        var x = new XMLHttpRequest();
-        x.open('GET', '/admin/livechat/waiting-count', true);
-        x.onload = function() {
-            try {
-                var d = JSON.parse(x.responseText);
-                if (d.waiting > 0) { countSpan.textContent = d.waiting; alertDiv.style.display = ''; }
-                else { alertDiv.style.display = 'none'; }
-            } catch(e) {}
-        };
-        x.send();
-    }
-    pollChat();
-    setInterval(pollChat, 15000);
-})();
-
-// Version check
-(function() {
-    var x = new XMLHttpRequest();
-    x.open('GET', '/api/version', true);
-    x.onload = function() {
-        try {
-            var d = JSON.parse(x.responseText);
-            if (d.update && d.update.update_available) {
-                var banner = document.createElement('div');
-                banner.style.cssText = 'background:linear-gradient(90deg,#008cff,#3bb8ff);color:#fff;text-align:center;padding:10px 16px;font-size:14px;font-weight:600;position:sticky;top:0;z-index:99999';
-                banner.innerHTML = '&#x1f504; Update available: <strong>' + d.update.new_version + '</strong> (v' + d.update.new_version_code + ') &mdash; <a href="' + d.update.download_url + '" target="_blank" style="color:#fff;text-decoration:underline">Download</a> | <a href="#" onclick="this.parentElement.remove()" style="color:rgba(255,255,255,.7);text-decoration:none">&#x2715; Dismiss</a>';
-                document.body.insertBefore(banner, document.body.firstChild);
-            }
-        } catch(e) {}
-    };
-    x.send();
-})();
-
-// Global Server Email alert banner - pops on ANY admin page when a new
-// server-email alert arrives (same style as the update banner).
-(function() {
-    var lastSeenId = 0;
-    var shown = {};
-    var alertBar = null;
-    function escAlert(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
-    function ensureBar() {
-        if (alertBar) return alertBar;
-        alertBar = document.createElement('div');
-        alertBar.id = 'serverEmailAlertBar';
-        alertBar.style.cssText = 'display:none;background:linear-gradient(90deg,#b91c1c,#f59e0b);color:#fff;text-align:center;padding:10px 16px;font-size:13px;font-weight:600;position:sticky;top:0;z-index:99998';
-        document.body.insertBefore(alertBar, document.body.firstChild);
-        return alertBar;
-    }
-    function pollServerAlerts() {
-        var x = new XMLHttpRequest();
-        x.open('GET', '/admin/notifications/api/server-email?after=' + lastSeenId, true);
-        x.onload = function() {
-            try {
-                var d = JSON.parse(x.responseText);
-                var alerts = d.alerts || [];
-                if (!alerts.length) return;
-                var newest = 0;
-                alerts.forEach(function(a) {
-                    if (a.id > newest) newest = a.id;
-                    if (shown[a.id]) return;
-                    shown[a.id] = true;
-                    if (a.id > lastSeenId) {
-                        ensureBar();
-                        alertBar.style.display = '';
-                        alertBar.innerHTML = '&#x1f4e8; <strong>Server Email:</strong> ' + escAlert(a.title) + ' &mdash; ' + escAlert(a.message) + ' <a href="/admin/email?tab=accounts" style="color:#fff;text-decoration:underline;margin-left:8px">View</a> <a href="#" onclick="this.closest(\'#serverEmailAlertBar\').style.display=\'none\';return false" style="color:rgba(255,255,255,.7);text-decoration:none;margin-left:8px">&#x2715;</a>';
-                    }
-                });
-                if (newest > lastSeenId) lastSeenId = newest;
-            } catch(e) {}
-        };
-        x.send();
-    }
-    pollServerAlerts();
-    setInterval(pollServerAlerts, 15000);
-})();
-
 // Support status auto-check every 30s
 setInterval(function() {
     fetch('/admin/support-status').then(function(r){return r.json()}).then(function(d){setSupportStatus(d.status)}).catch(function(){});
 }, 30000);
 
-// Live visitor panel
-(function() {
-var visCSS = document.createElement('style');
-visCSS.textContent = '.visitor-panel{position:fixed;top:0;right:0;z-index:9999;width:280px;height:100vh;background:rgba(8,16,28,.98);border-left:1px solid rgba(0,191,255,.12);transform:translateX(100%);transition:transform .3s;overflow-y:auto;box-shadow:-5px 0 30px rgba(0,0,0,.5)}.visitor-panel.open{transform:translateX(0)}.visitor-panel .head{padding:16px 18px;border-bottom:1px solid rgba(255,255,255,.06);display:flex;justify-content:space-between;align-items:center}.visitor-panel .head h3{margin:0;font-size:15px;color:#fff}.visitor-panel .head span{cursor:pointer;color:#64748b;font-size:18px}.visitor-item{padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.04);cursor:pointer;transition:.15s}.visitor-item:hover{background:rgba(0,191,255,.04)}.visitor-item .vtop{display:flex;align-items:center;gap:10px}.visitor-item .vdot{width:8px;height:8px;border-radius:50%;background:#4ade80;flex-shrink:0}.visitor-item .vname{font-weight:600;font-size:13px;color:#fff}.visitor-item .vpage{font-size:11px;color:#64748b;margin:2px 0;padding-left:18px}.visitor-item .vinfo{font-size:10px;color:#475569;padding-left:18px;display:flex;gap:8px}.visitor-item .vactions{margin-top:6px;padding-left:18px;display:flex;gap:6px}.visitor-item .vactions a{padding:3px 10px;border-radius:4px;font-size:10px;text-decoration:none;font-weight:600}.visitor-toggle{position:fixed;top:10px;right:16px;z-index:9998;background:rgba(0,140,255,.15);border:1px solid rgba(0,140,255,.2);border-radius:20px;padding:4px 14px;font-size:11px;color:#008cff;cursor:pointer;display:none;font-family:"Inter",sans-serif}.visitor-toggle:hover{background:rgba(0,140,255,.25)}';
-document.head.appendChild(visCSS);
-var panelHTML = '<div class="visitor-toggle" id="visitorToggle" onclick="document.getElementById(\'visitorPanel\').classList.toggle(\'open\')">&#x1f464; <span id="vCount">0</span></div><div class="visitor-panel" id="visitorPanel"><div class="head"><h3>&#x1f464; Live Visitors</h3><span onclick="document.getElementById(\'visitorPanel\').classList.toggle(\'open\')">&#x2715;</span></div><div id="visitorList"><div style="text-align:center;padding:40px;color:#64748b;font-size:13px">No visitors online</div></div></div>';
-var panelDiv = document.createElement('div');
-panelDiv.innerHTML = panelHTML;
-document.body.appendChild(panelDiv.firstElementChild);
-document.body.appendChild(panelDiv.lastElementChild);
-var knownVisitors = {};
-var visitorToggle = document.getElementById('visitorToggle');
-var visitorList = document.getElementById('visitorList');
-var vCount = document.getElementById('vCount');
-function pollVisitors() {
-    var x = new XMLHttpRequest();
-    x.open('GET', '/admin/livechat/visitors/online', true);
-    x.onload = function() {
-        try {
-            var visitors = JSON.parse(x.responseText);
-            if (visitors && visitors.length > 0) {
-                visitorToggle.style.display = 'inline-block';
-                vCount.textContent = visitors.length;
-                var firstNew = true;
-                visitors.forEach(function(v) {
-                    var key = v.session_id || v.id;
-                    if (!knownVisitors[key]) {
-                        knownVisitors[key] = true;
-                        // Auto-open panel on first new visitor
-                        if (firstNew) {
-                            document.getElementById('visitorPanel').classList.add('open');
-                            firstNew = false;
-                        }
-                        var name = v.name || 'Anonymous';
-                        var page = v.current_page || 'Unknown';
-                        var ip = v.ip_address || '';
-                        var browser = v.browser || '';
-                        var os = v.os || '';
-                        var toast = document.createElement('div');
-                        toast.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:99999;background:rgba(8,16,28,.98);border:1px solid rgba(0,191,255,.15);border-radius:14px;padding:18px 22px;max-width:400px;box-shadow:0 10px 50px rgba(0,0,0,.6)';
-                        toast.innerHTML = '<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px"><div style="width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#008cff,#00e5ff);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#fff">' + (name.charAt(0)||'V').toUpperCase() + '</div><div><strong style="font-size:15px;color:#fff">' + name + '</strong><br><span style="font-size:12px;color:#64748b"><strong style="color:#4ade80">&#x25cf;</strong> Visitor on site</span></div></div><div style="font-size:12px;color:#64748b;margin-bottom:6px">&#x1f4cd; ' + page + '</div><div style="font-size:11px;color:#475569;margin-bottom:8px;display:flex;gap:12px;flex-wrap:wrap"><span>&#x1f5a5; ' + browser + ' &#xb7; ' + os + '</span><span>&#x1f310; ' + ip + '</span></div><div style="display:flex;gap:8px"><a href="/admin/livechat" style="padding:6px 14px;border-radius:6px;font-size:12px;background:rgba(74,222,128,.15);color:#4ade80;text-decoration:none;font-weight:600">&#x1f4ac; Message</a><a href="#" onclick="this.parentElement.parentElement.remove()" style="padding:6px 14px;border-radius:6px;font-size:12px;background:rgba(100,116,139,.15);color:#64748b;text-decoration:none">Dismiss</a></div>';
-                        document.body.appendChild(toast);
-                        setTimeout(function() { if (toast.parentNode) toast.remove(); }, 12000);
-                    }
-                });
-                var seen = {};
-                var html = '';
-                visitors.forEach(function(v) {
-                    var key = v.session_id || v.id;
-                    if (seen[key]) return;
-                    seen[key] = true;
-                    var name = v.name || 'Anonymous';
-                    var page = v.current_page || 'Homepage';
-                    var browser = v.browser || '';
-                    var os = v.os || '';
-                    var ip = v.ip_address || '';
-                    var tz = v.timezone || '';
-                    var time = v.time_on_site || 0;
-                    var timeStr = time > 60 ? Math.floor(time/60) + 'm' : time + 's';
-                    html += '<div class="visitor-item" onclick="window.open(\'/admin/livechat\',\'_blank\')"><div class="vtop"><div class="vdot"></div><div class="vname">' + name + '</div></div><div class="vpage">&#x1f4cd; ' + page + '</div><div class="vinfo">&#x1f5a5; ' + browser + ' &middot; ' + os + ' &middot; ' + timeStr + '</div><div class="vinfo">&#x1f310; ' + ip + ' &middot; ' + tz + '</div><div class="vactions"><a href="/admin/livechat" style="background:rgba(74,222,128,.15);color:#4ade80">&#x1f4ac; Chat</a></div></div>';
-                });
-                visitorList.innerHTML = html;
-            } else {
-                visitorToggle.style.display = 'none';
-                visitorList.innerHTML = '<div style="text-align:center;padding:40px;color:#64748b;font-size:13px">No visitors online</div>';
-            }
-        } catch(e) {}
-    };
-    x.send();
-}
-pollVisitors();
-setInterval(pollVisitors, 5000);
-})();
 </script>
 </body>
 </html>

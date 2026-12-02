@@ -46,10 +46,19 @@ class NotificationsController extends Controller
     public function apiLatest()
     {
         if (!$this->auth->check() || !$this->auth->isAdmin()) { exit; }
-        $since = $_GET['since'] ?? date('Y-m-d H:i:s', strtotime('-1 hour'));
-        $rows = $this->db->table('notifications')->where('created_at', '>=', $since)->orderBy('created_at', 'DESC')->limit(20)->get() ?: [];
-        $stmt = $this->db->pdo()->query("SELECT COUNT(*) as c FROM notifications WHERE read_at IS NULL");
-        $unread = $stmt->fetch()->c ?? 0;
+        $dashboard = ($_GET['dashboard'] ?? '') === '1';
+        $rows = [];
+        $countSql = "SELECT COUNT(*) FROM notifications WHERE read_at IS NULL";
+        if ($dashboard) {
+            $countSql .= " AND (type IS NULL OR type <> 'visitor')";
+            $rows = $this->db->pdo()
+                ->query("SELECT id, title, message FROM notifications WHERE type='server_attack' AND read_at IS NULL ORDER BY id DESC LIMIT 5")
+                ->fetchAll(\PDO::FETCH_OBJ);
+        } else {
+            $since = $_GET['since'] ?? date('Y-m-d H:i:s', strtotime('-1 hour'));
+            $rows = $this->db->table('notifications')->where('created_at', '>=', $since)->orderBy('created_at', 'DESC')->limit(20)->get() ?: [];
+        }
+        $unread = $this->db->pdo()->query($countSql)->fetchColumn();
         $this->response->json(['notifications' => $rows, 'unread' => (int)$unread]);
         $this->response->send();
         exit;
@@ -61,7 +70,10 @@ class NotificationsController extends Controller
         if (!$this->auth->check() || !$this->auth->isAdmin()) { exit; }
         $afterId = (int)($_GET['after'] ?? 0);
         $pdo = $this->db->pdo();
-        if ($afterId > 0) {
+        if (($_GET['dashboard'] ?? '') === '1') {
+            $rows = $pdo->query("SELECT * FROM notifications WHERE type='server_email' AND read_at IS NULL ORDER BY id DESC LIMIT 10")
+                ->fetchAll(\PDO::FETCH_OBJ);
+        } elseif ($afterId > 0) {
             $q = $pdo->prepare("SELECT * FROM notifications WHERE type='server_email' AND id > ? ORDER BY id ASC LIMIT 10");
             $q->execute([$afterId]);
             $rows = $q->fetchAll(\PDO::FETCH_OBJ) ?: [];

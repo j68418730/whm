@@ -5,6 +5,8 @@ $widgets_side = $widgets_side ?? '';
 ?>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
+<?php require __DIR__ . '/activity.php'; ?>
+
 <!-- Layout toolbar -->
 <div class="card" style="margin-bottom:12px;padding:8px 14px">
 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
